@@ -2,8 +2,52 @@
 // Public facade for the UI-independent Satzwerk Typst editor core crate.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+pub mod diagnostics;
+pub mod fonts;
+pub mod limits;
+pub mod overlay;
+pub mod render;
+pub mod vfs;
+pub mod worker;
+pub mod world;
+
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
+
+pub use diagnostics::{DiagnosticItem, DiagnosticSeverity, DiagnosticSpan};
+pub use limits::ResourceLimits;
+pub use overlay::BufferOverlay;
+pub use render::{render_page_png, CompileSnapshot, PageMeta};
+pub use vfs::{normalize_relative_path, ProjectRoot};
+pub use worker::{compile_in_memory, spawn_compile_worker, CompileJob, WorkerHandle};
+
+/// Default offline sample document loaded when creating a new file in Satzwerk.
+pub const STARTER_TYPST_DOCUMENT: &str = r#"#set page(paper: "a4", margin: 2.2cm)
+#set text(size: 11pt, lang: "de")
+
+= Willkommen bei Satzwerk
+
+Dies ist ein *lokales, offline-fähiges* Typst-Dokument in **Satzwerk** (Tauri v2 + entkoppeltes `typst-editor-core`).
+
+== Schnelltest
+
+- Bearbeite diesen Text links im *CodeMirror 6*-Editor.
+- Die Live-Vorschau rechts wird asynchron als PNG gerendert.
+- Fehler erscheinen inline sowie in der Leiste unten und sind klickbar.
+
+== Mathematik
+
+$ sum_(k=1)^n k = (n (n + 1)) / 2 $
+
+#table(
+  columns: (auto, 1fr),
+  inset: 6pt,
+  [*Eigenschaft*], [*Status*],
+  [Offline-First], [Aktiv — keine Telemetrie],
+  [Lizenz], [GNU GPL-3.0-or-later],
+  [VFS-Isolation], [Projekt-Root-Jail aktiv],
+)
+"#;
 
 /// Static capability and runtime identity snapshot exposed to host shells (Desktop / Mobile / WASM).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -22,7 +66,7 @@ pub struct CoreStatus {
     pub telemetry_enabled: bool,
 }
 
-/// Errors produced by `typst-editor-core` security and path-validation boundaries.
+/// Errors produced by `typst-editor-core` security, VFS, and rendering boundaries.
 #[derive(Debug, Error, Clone, PartialEq, Eq)]
 pub enum CoreError {
     /// Supplied virtual path was empty after trimming separators.
@@ -34,6 +78,18 @@ pub enum CoreError {
     /// Supplied virtual path attempted to escape the project root or reference an absolute/UNC location.
     #[error("path escapes project root or uses forbidden prefix: {0}")]
     ForbiddenPath(String),
+    /// Requested virtual file or preview page was not found.
+    #[error("not found: {0}")]
+    NotFound(String),
+    /// Request exceeded configured resource bounds.
+    #[error("resource limit exceeded: {0}")]
+    ResourceLimit(String),
+    /// Underlying filesystem or worker I/O failure.
+    #[error("I/O error: {0}")]
+    Io(String),
+    /// Compilation or rasterization failure.
+    #[error("render error: {0}")]
+    Render(String),
 }
 
 /// Returns the immutable baseline status snapshot for the domain core.
@@ -46,93 +102,6 @@ pub fn core_status() -> CoreStatus {
         offline_only: true,
         telemetry_enabled: false,
     }
-}
-
-/// Normalizes and validates a project-relative virtual path prior to filesystem access (SEC-004 seed).
-///
-/// Rejects NUL bytes, leading slashes, Windows drive/extended/UNC prefixes, reserved device names,
-/// and parent-directory (`..`) traversal components. Full OS canonicalization and symlink checks
-/// are layered on top in `M1-WP1` (`vfs.rs`).
-pub fn normalize_relative_path(raw: &str) -> Result<String, CoreError> {
-    if raw.contains('\0') {
-        return Err(CoreError::ContainsNul);
-    }
-
-    let trimmed = raw.trim();
-    if trimmed.is_empty() {
-        return Err(CoreError::EmptyPath);
-    }
-
-    if trimmed.starts_with('/') || trimmed.starts_with('\\') {
-        return Err(CoreError::ForbiddenPath(trimmed.to_string()));
-    }
-
-    // Reject Windows drive prefixes (e.g., `C:...`) and extended-length prefixes.
-    let bytes = trimmed.as_bytes();
-    if bytes.len() >= 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':' {
-        return Err(CoreError::ForbiddenPath(trimmed.to_string()));
-    }
-
-    let mut segments: Vec<&str> = Vec::new();
-    for part in trimmed.split(['/', '\\']) {
-        if part.is_empty() || part == "." {
-            continue;
-        }
-        // Reject NTFS Alternate Data Streams / colons, control chars, and trailing dots/spaces.
-        if part.contains(':')
-            || part.chars().any(char::is_control)
-            || part.ends_with(' ')
-            || part.ends_with('.')
-        {
-            return Err(CoreError::ForbiddenPath(trimmed.to_string()));
-        }
-        let seg_trimmed = part.trim();
-        if seg_trimmed.is_empty() || seg_trimmed == ".." {
-            return Err(CoreError::ForbiddenPath(trimmed.to_string()));
-        }
-        if is_windows_reserved_device_name(seg_trimmed) {
-            return Err(CoreError::ForbiddenPath(trimmed.to_string()));
-        }
-        segments.push(part);
-    }
-
-    if segments.is_empty() {
-        return Err(CoreError::EmptyPath);
-    }
-
-    Ok(segments.join("/"))
-}
-
-fn is_windows_reserved_device_name(segment: &str) -> bool {
-    let stem = segment.split('.').next().unwrap_or(segment).trim_end();
-    let upper = stem.to_ascii_uppercase();
-    matches!(
-        upper.as_str(),
-        "CON"
-            | "CONIN$"
-            | "CONOUT$"
-            | "PRN"
-            | "AUX"
-            | "NUL"
-            | "COM1"
-            | "COM2"
-            | "COM3"
-            | "COM4"
-            | "COM5"
-            | "COM6"
-            | "COM7"
-            | "COM8"
-            | "COM9"
-            | "LPT1"
-            | "LPT2"
-            | "LPT3"
-            | "LPT4"
-            | "LPT5"
-            | "LPT6"
-            | "LPT7"
-            | "LPT8"
-            | "LPT9"
-    )
 }
 
 #[cfg(test)]

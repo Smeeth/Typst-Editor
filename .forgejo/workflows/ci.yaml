@@ -52,13 +52,44 @@ jobs:
         with:
           persist-credentials: false
 
-      # --- Planned M0 Toolchain Setup (pin immutable SHA/digest in M0) ---
-      # - Rust toolchain [PIN_REQUIRED], cargo-deny [PIN_REQUIRED], Node.js [PIN_REQUIRED], pnpm [PIN_REQUIRED]
-      # - Linux WebKitGTK system libs [PIN_REQUIRED] for Tauri v2 desktop builds (M1+/M3)
+      - name: Install Linux Tauri/WebKitGTK system libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev \
+            libayatana-appindicator3-dev \
+            librsvg2-dev \
+            libgtk-3-dev \
+            patchelf \
+            shellcheck \
+            python3-yaml
+
+      - name: Setup Rust stable toolchain
+        uses: https://github.com/dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
+        with:
+          toolchain: stable
+          components: rustfmt, clippy
+
+      - name: Install cargo-deny
+        uses: https://github.com/taiki-e/install-action@f3a5dec8ce3745cc672898b7480dc5425573cb87 # v2.91.8
+        with:
+          tool: cargo-deny@0.22.3
+
+      - name: Setup pnpm
+        uses: https://github.com/pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: "10.22.0"
+
+      - name: Setup Node.js
+        uses: https://github.com/actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "25"
+
+      - name: Install frontend dependencies (frozen lockfile, scripts disabled)
+        run: pnpm --dir frontend install --frozen-lockfile --ignore-scripts
 
       - name: Run Layer-1 verification script
-        # Pass --strict when python3-yaml and shellcheck are preinstalled on the runner.
-        run: bash ./scripts/verify.sh --gitleaks-external
+        run: bash ./scripts/verify.sh --strict --gitleaks-external
 
       - name: Run script and hook self-tests
         run: bash ./tests/test_scripts.sh

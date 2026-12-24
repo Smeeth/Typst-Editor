@@ -18,7 +18,7 @@
 | :--- | :--- | :--- | :--- |
 | **TB-1: Document Input** | `.typ` files, `#import`/`#include`, `#image`, `#read`, `#csv`, `#json`, `#bibliography`, project fonts | `crates/typst-editor-core` | `vfs.rs` canonicalized jail, `limits.rs`, `fonts.rs` size caps |
 | **TB-2: Package Input** | `@local` / `@preview` package archives & manifests | `packages.rs` | Offline-default-deny, safe archive extraction, size/entry caps |
-| **TB-3: WebView ↔ Rust** | WebView DOM/JS state, IPC command args, custom protocol URLs | `src-tauri` command handlers | Typed DTO validation, scoped capabilities, strict CSP, `typst-preview://` PNG tiles |
+| **TB-3: WebView ↔ Rust** | WebView DOM/JS state, IPC command args | `src-tauri` command handlers | Typed DTO validation, scoped capabilities, strict CSP, binary `tauri::ipc::Response` PNG bytes → `Blob` URLs |
 | **TB-4: Host ↔ Subprocess** | Optional Tinymist LSP (M3, Desktop only) | `lsp_bridge.rs` | Opt-in, explicit binary path/hash, root-scoped workspace, timeout/crash isolation |
 | **TB-5: Build / Supply Chain** | Cargo crates, npm packages, fonts, CI actions, container images | Repo & release artifacts | Committed lockfiles, `--ignore-scripts`, `cargo-deny`, JS license audit, SHA/digest CI pins |
 
@@ -32,9 +32,9 @@
   - Malicious Typst WASM plugin (`plugin("evil.wasm")`) attempting excessive memory/CPU use.
   - Pathological font shaping or huge embedded raster images.
 - **Mitigations:**
-  - Dedicated background compile/render worker thread (UI remains responsive and user can cancel/close document).
-  - Enforce explicit limits in `limits.rs` (compile timeout/watchdog, max page count warning/cap, max input/asset file size, bounded tile DPI & pixel dimensions, bounded `comemo` cache size).
-  - Evaluate Typst WASM plugin execution policy in M1/M2 (default-deny or explicit per-project trust prompt before executing `.wasm` plugins).
+  - Dedicated background compile/render worker thread with `catch_unwind` panic recovery and a 15 s compile watchdog (detaching stalled runs with a max-2 quarantine before requiring restart).
+  - Enforce explicit limits in `limits.rs` (compile timeout/watchdog, max page count `200`, max input/asset file size `16 MiB` via single-handle bounded reads, bounded tile DPI `72..=288`, max raster dimension `8,192 px`, max total pixels `33,554,432`, max tile cache `64` tiles / `64 MiB`, bounded `comemo` eviction).
+  - `.wasm` file reads via `EditorWorld` are default-denied (`allow_wasm_plugins = false`); inline-bytes WASM plugins (`wasmi 1.1.0` linked via `typst 0.15.1`) and OS-level preemptive abort require subprocess isolation (tracked for M2/M3).
 - **Verification:** Core unit/integration tests with synthetic bomb inputs (deep recursion, oversized asset, huge image dimensions) asserting clean structured error and bounded memory/time.
 
 ### T-02: Path Traversal & Symlink Escapes (Imports, Includes, Assets)
@@ -48,7 +48,7 @@
   - Single canonicalized `vfs.rs` gateway used by **every** `typst::World` filesystem read.
   - Reject absolute paths, drive-letter prefixes, UNC/device paths, `..` escaping virtual root, and NUL bytes *before* touching disk.
   - Resolve real OS path via `canonicalize()` (or platform-equivalent symlink-following check) and verify `resolved.starts_with(canonical_project_root)` strictly; deny symlinks pointing outside the project root.
-  - Apply identical root checks to `typst-preview://` paths, workspace tree listing, and M3 Tinymist root configuration.
+  - Apply identical root checks to workspace tree listing and M3 Tinymist root configuration.
 - **Verification:** Automated cross-OS path-traversal test suite in `typst-editor-core` covering `..`, absolute paths, Windows prefixes/UNC, NUL bytes, and real symlink-escape fixtures.
 
 ### T-03: Malicious or Tampered Typst Packages (`@preview` / `@local`)
@@ -73,12 +73,12 @@
   - Compromised JS context abusing overly broad Tauri capabilities (`fs:allow-all`, `shell:allow-open`) to read/write arbitrary files or spawn binaries.
   - Crafted `typst-preview://` request reading arbitrary local files.
 - **Mitigations:**
-  - **Strict CSP** (`src-tauri/tauri.conf.json`): `default-src 'self'`, `img-src 'self' typst-preview: blob: data:`, zero `unsafe-eval`, zero `unsafe-inline` scripts, zero external origins (exact header verified in M0).
-  - **PNG/Pixmap preview tiles** via scoped `typst-preview://tile/<generation>/<page>/<dpi>` (strictly numeric parameters mapped to in-memory rendered tiles, **never** file paths and **never** inline SVG in DOM).
+  - **Strict CSP** (`src-tauri/tauri.conf.json`): `default-src 'self'`, `img-src 'self' blob:`, `style-src 'self'` (CodeMirror mounted in `ShadowRoot` using `adoptedStyleSheets`), zero `unsafe-eval`, zero `unsafe-inline` scripts, zero external origins, `frame-ancestors 'none'`.
+  - **Binary PNG preview transport:** `render_preview_page` returns raw binary `tauri::ipc::Response` PNG bytes mapped strictly by numeric `(generation, page_index, dpi)` from the in-memory worker cache — converted to WebView `Blob` URLs (`URL.revokeObjectURL` on rebuild/destroy), **never** file paths, **never** Base64 JSON bloat, and **never** inline SVG in DOM.
   - **Safe DOM rendering:** strictly `textContent` / framework auto-escaping for filenames, diagnostics, and labels; never `innerHTML` with untrusted strings.
   - **Minimal Tauri v2 capabilities:** explicit per-window permissions only; no `fs:allow-all`, no `shell:allow-open`, no `http:allow-all` (automatically enforced by `scripts/verify.*`).
   - **Backend-enforced authorization:** Tauri commands accept only project-relative paths or opaque handles authorized via native OS dialogs — never arbitrary absolute paths from JS.
-- **Verification:** `scripts/verify.*` CSP/capability check + self-tests, L2 `auditor` IPC review, negative tests for malformed `typst-preview://` URLs and XSS-payload filenames.
+- **Verification:** `scripts/verify.*` CSP/capability check + self-tests, L2 `auditor` IPC review, negative tests for invalid page indices/oversized rasters and XSS-payload filenames.
 
 ### T-05: Malformed Font Files & Parser DoS
 
@@ -121,3 +121,7 @@
 - **Compromised local OS / malware:** Out of scope for an application-level desktop sandbox.
 - **Zero-day vulnerabilities in OS WebView (WebView2 / WKWebView / WebKitGTK):** Mitigated by relying on OS-maintained system WebViews (no stale bundled Chromium) plus strict CSP and PNG-tile preview isolation.
 - **Optional Tinymist LSP subprocess (M3):** Runs with user privileges outside WebView; mitigated by making it opt-in, Desktop-only, root-scoped, and replaceable by the pure-Rust core fallback.
+- **Transitive `quick-xml 0.38.4` XML DoS advisories (`RUSTSEC-2026-0194`, `RUSTSEC-2026-0195`):** Pulled by latest `typst 0.15.1` → `hayagriva 0.10.1` → `citationberg 0.7.0` (no patched `0.38.x` release available; fixed in `quick-xml >= 0.41.0`). Tracked via explicit temporary ignores in `deny.toml`; mitigated in M1 by `ResourceLimits::max_file_bytes` (`16 MiB`), `.wasm` default-deny, panic recovery, and a `15 s` compile watchdog (max `2` detached stalled threads before quarantine). Remove ignores on upstream update.
+- **Non-preemptive in-process compile threads (M1):** True OS-level preemptive abort for infinite Typst loops, inline-bytes WASM plugins (`wasmi 1.1.0` linked via `typst 0.15.1`), or pathological `quick-xml 0.38.4` CSL DoS requires an isolated worker subprocess (tracked for M2/M3).
+- **Single-file open root scope (M1):** Opening a standalone `.typ` file via `open_document` sets `project_root` to its parent folder; opening an untrusted file directly inside a broad directory (e.g., `~/Downloads`) exposes sibling files to `#read`. M2 adds explicit workspace-root selection and user warnings.
+- **OS font directory scanning (M1):** `typst_kit::fonts::system()` scans OS font folders without per-font size/count caps or corrupt-font diagnostics; M2 enforces strict bounds before enabling user-configured project font directories (`T-05`).

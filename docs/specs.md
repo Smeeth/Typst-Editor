@@ -48,7 +48,7 @@
 - **Acceptance Criteria:**
   - `src-tauri/tauri.conf.json` defines an explicit, non-null `app.security.csp` with no `unsafe-eval`, no external HTTP(S)/WS origins, and `default-src 'self'`.
   - `src-tauri/capabilities/*.json` grant only strictly scoped per-window permissions; wildcard `fs:allow-all`, unrestricted `shell:allow-open`, and `http:allow-all` are forbidden (verified by `scripts/verify.*`).
-  - Live preview renders via PNG/Pixmap tiles served through a scoped custom protocol (`typst-preview://`) rather than injecting untrusted SVG markup into the WebView DOM.
+  - Live preview renders via rasterized PNG bytes returned over binary Tauri IPC (`tauri::ipc::Response` → WebView `Blob` URLs with `URL.revokeObjectURL` cleanup; `img-src 'self' blob:`) rather than injecting untrusted SVG markup into the WebView DOM.
   - Zero telemetry, analytics, auto-update beacons, or outbound network calls in default configuration; any future opt-in `@preview` download requires a dedicated ADR and explicit per-action user consent.
 
 ## 2. Functional Requirements (`FR`)

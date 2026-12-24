@@ -1,9 +1,21 @@
 // frontend/src/main.ts
-// Safe DOM bootstrap for the Satzwerk M0 Tauri v2 desktop shell (zero innerHTML).
+// Safe DOM bootstrap for Satzwerk's M1 split-view offline Typst editor (zero innerHTML).
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import "./styles.css";
-import { fetchAppStatus, formatStatusSummary } from "./ipc";
+import { createTypstEditor, type EditorController } from "./editor/editor";
+import {
+  type CompileSnapshot,
+  formatCompileBadge,
+  isTauriRuntime,
+  newDocument,
+  onCompileFinished,
+  openDocument,
+  saveDocument,
+  saveDocumentAs,
+  updateBuffer,
+} from "./ipc";
+import { createPreviewViewport } from "./preview/preview";
 
 function el<K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -16,102 +28,285 @@ function el<K extends keyof HTMLElementTagNameMap>(
   return node;
 }
 
-function addKvRow(list: HTMLDListElement, label: string, value: string): void {
-  list.append(el("dt", undefined, label), el("dd", undefined, value));
-}
+const BROWSER_FALLBACK_DOC = `= Satzwerk (Browser Preview)\n\nOpen this project via \`pnpm --dir frontend run tauri dev\` to compile and render Typst natively offline.\n`;
 
 async function mount(): Promise<void> {
   const root = document.getElementById("app");
   if (!root) return;
 
-  const shell = el("main", "shell");
-  const header = el("header", "header");
-  const titleGroup = el("div", "title-group");
-  titleGroup.append(
-    el("h1", undefined, "Satzwerk"),
-    el(
-      "p",
-      undefined,
-      "Independent Offline Editor for Typst · Milestone M0 Shell",
-    ),
+  const workbench = el("div", "workbench");
+  const toolbar = el("header", "toolbar");
+
+  const leftGroup = el("div", "toolbar-group");
+  const brand = el("span", "brand", "Satzwerk");
+  const btnNew = el("button", "btn", "New");
+  const btnOpen = el("button", "btn", "Open");
+  const btnSave = el("button", "btn", "Save");
+  const btnSaveAs = el("button", "btn", "Save As");
+  const fileLabel = el("span", "file-label", "main.typ");
+  const dirtyDot = el("span", "dirty-dot", "");
+  leftGroup.append(
+    brand,
+    btnNew,
+    btnOpen,
+    btnSave,
+    btnSaveAs,
+    fileLabel,
+    dirtyDot,
   );
 
-  const badge = el("div", "badge");
-  badge.append(el("span", "dot"), el("span", undefined, "Loading core..."));
-  header.append(titleGroup, badge);
+  const rightGroup = el("div", "toolbar-group");
+  const statusPill = el("span", "pill", "Initializing...");
+  const btnZoomOut = el("button", "btn", "−");
+  const zoomLabel = el("span", "zoom-label", "100%");
+  const btnZoomIn = el("button", "btn", "+");
+  const offlinePill = el("span", "pill offline", "Offline · Zero Telemetry");
+  rightGroup.append(statusPill, btnZoomOut, zoomLabel, btnZoomIn, offlinePill);
 
-  const grid = el("section", "grid");
+  toolbar.append(leftGroup, rightGroup);
 
-  const coreCard = el("article", "card");
-  coreCard.append(el("h2", undefined, "Rust Core & IPC"));
-  const coreKv = el("dl", "kv");
-  coreCard.append(coreKv);
+  const split = el("div", "split");
+  const editorPane = el("section", "editor-pane");
+  const splitter = el("div", "splitter");
+  const previewPane = el("section", "preview-pane");
+  split.append(editorPane, splitter, previewPane);
 
-  const secCard = el("article", "card");
-  secCard.append(el("h2", undefined, "Active Security Posture"));
-  const pillars = el("ul", "pillar-list");
-  for (const item of [
-    "Offline-first & zero outbound telemetry",
-    "Strict CSP (no unsafe-eval, no external origins)",
-    "Minimal Tauri v2 capabilities (core:default only)",
-    "Pure Rust core with path-traversal defense seed",
-    "Automated GPL-3.0-or-later license gates",
-  ]) {
-    pillars.append(el("li", undefined, item));
-  }
-  secCard.append(pillars);
+  const diagPanel = el("aside", "diag-panel hidden");
 
-  const nextCard = el("article", "card");
-  nextCard.append(el("h2", undefined, "Next Milestone (M1)"));
-  const nextList = el("ul", "pillar-list");
-  for (const item of [
-    "Canonicalized VFS jail & in-memory overlay",
-    "Async Typst compile/render worker (comemo)",
-    "CodeMirror 6 split-view & live PNG preview",
-    "Clickable inline compiler diagnostics",
-  ]) {
-    nextList.append(el("li", undefined, item));
-  }
-  nextCard.append(nextList);
+  workbench.append(toolbar, split, diagPanel);
+  root.replaceChildren(workbench);
 
-  grid.append(coreCard, secCard, nextCard);
+  let dirty = false;
+  let zoom = 1;
+  let debounceTimer: number | undefined;
+  let latestDispatchedGen = 0;
+  let activeEntryPath = "main.typ";
 
-  const disclaimer = el(
-    "footer",
-    "disclaimer",
-    "Trademark & Brand Notice: Satzwerk is an independent, unofficial open-source project licensed under GNU GPL-3.0-or-later. It is not affiliated with, sponsored by, or endorsed by Typst GmbH.",
-  );
-
-  shell.append(header, grid, disclaimer);
-  root.replaceChildren(shell);
-
-  try {
-    const { source, status } = await fetchAppStatus();
-    const badgeLabel = badge.lastChild;
-    if (badgeLabel) {
-      badgeLabel.textContent =
-        source === "tauri-ipc" ? "Core IPC connected" : "Browser preview";
+  function clearPendingCompile(): void {
+    if (debounceTimer !== undefined) {
+      window.clearTimeout(debounceTimer);
+      debounceTimer = undefined;
     }
-    addKvRow(coreKv, "Application", status.app_name);
-    addKvRow(coreKv, "Domain Crate", status.core_crate);
-    addKvRow(coreKv, "Version", status.core_version);
-    addKvRow(coreKv, "License", status.license);
-    addKvRow(coreKv, "Offline-Only", status.offline_only ? "Yes" : "No");
-    addKvRow(
-      coreKv,
-      "Telemetry",
-      status.telemetry_enabled ? "Enabled" : "Disabled",
+  }
+
+  function setDirty(value: boolean): void {
+    dirty = value;
+    dirtyDot.textContent = dirty ? "•" : "";
+  }
+
+  function setFileDisplay(name: string, fullPath: string | null): void {
+    activeEntryPath = name;
+    fileLabel.textContent = name;
+    fileLabel.title = fullPath ?? "Unsaved scratch document";
+  }
+
+  function renderDiagnostics(
+    snapshot: CompileSnapshot,
+    editor: EditorController,
+  ): void {
+    if (snapshot.diagnostics.length === 0) {
+      diagPanel.classList.add("hidden");
+      diagPanel.replaceChildren();
+      return;
+    }
+    const fragment = document.createDocumentFragment();
+    for (const diag of snapshot.diagnostics) {
+      const row = el("button", "diag-row");
+      row.type = "button";
+      const sev = el("span", `diag-sev ${diag.severity}`, diag.severity);
+      const locText = diag.span
+        ? `${diag.span.path || "main.typ"}:${diag.span.start_line}:${diag.span.start_col}`
+        : "global";
+      const loc = el("span", "diag-loc", locText);
+      const msgText =
+        diag.hints.length > 0
+          ? `${diag.message} (${diag.hints.join("; ")})`
+          : diag.message;
+      const msg = el("span", "diag-msg", msgText);
+      row.append(sev, loc, msg);
+      const isInActiveEntry =
+        diag.span !== null &&
+        (!diag.span.path || diag.span.path === activeEntryPath);
+      if (isInActiveEntry && diag.span) {
+        const targetLine = diag.span.start_line;
+        const targetCol = diag.span.start_col;
+        row.addEventListener("click", () => {
+          editor.jumpTo(targetLine, targetCol);
+        });
+      } else {
+        row.disabled = true;
+        row.title = diag.span?.path
+          ? `Diagnostic in imported file: ${diag.span.path}`
+          : "Global diagnostic";
+      }
+      fragment.append(row);
+    }
+    diagPanel.replaceChildren(fragment);
+    diagPanel.classList.remove("hidden");
+  }
+
+  const preview = createPreviewViewport(previewPane, zoom);
+
+  const editor = createTypstEditor(editorPane, "", (text) => {
+    setDirty(true);
+    if (!isTauriRuntime()) return;
+    if (debounceTimer !== undefined) window.clearTimeout(debounceTimer);
+    statusPill.className = "pill";
+    statusPill.textContent = "Compiling...";
+    debounceTimer = window.setTimeout(() => {
+      void updateBuffer(text)
+        .then((gen) => {
+          latestDispatchedGen = Math.max(latestDispatchedGen, gen);
+        })
+        .catch((err) => {
+          statusPill.className = "pill err";
+          statusPill.textContent =
+            err instanceof Error ? err.message : String(err);
+        });
+    }, 120);
+  });
+
+  function applyZoom(next: number): void {
+    zoom = Math.max(0.5, Math.min(2.5, Math.round(next * 10) / 10));
+    zoomLabel.textContent = `${Math.round(zoom * 100)}%`;
+    preview.setZoom(zoom);
+  }
+
+  btnZoomOut.addEventListener("click", () => applyZoom(zoom - 0.1));
+  btnZoomIn.addEventListener("click", () => applyZoom(zoom + 0.1));
+
+  // Draggable vertical split pane
+  let isDragging = false;
+  splitter.addEventListener("pointerdown", (ev) => {
+    isDragging = true;
+    splitter.classList.add("dragging");
+    splitter.setPointerCapture(ev.pointerId);
+  });
+  splitter.addEventListener("pointermove", (ev) => {
+    if (!isDragging) return;
+    const rect = split.getBoundingClientRect();
+    const pct = Math.max(
+      20,
+      Math.min(80, ((ev.clientX - rect.left) / rect.width) * 100),
     );
-    addKvRow(
-      coreKv,
-      "Transport",
-      source === "tauri-ipc" ? "Tauri v2 invoke" : "Static fallback",
-    );
-    addKvRow(coreKv, "Summary", formatStatusSummary(status));
-  } catch (err) {
-    const badgeLabel = badge.lastChild;
-    if (badgeLabel) badgeLabel.textContent = "IPC error";
-    addKvRow(coreKv, "Error", err instanceof Error ? err.message : String(err));
+    editorPane.style.width = `${pct}%`;
+  });
+  const endDrag = (): void => {
+    isDragging = false;
+    splitter.classList.remove("dragging");
+  };
+  splitter.addEventListener("pointerup", endDrag);
+  splitter.addEventListener("pointercancel", endDrag);
+
+  async function handleNew(): Promise<void> {
+    if (!isTauriRuntime()) return;
+    clearPendingCompile();
+    try {
+      const payload = await newDocument();
+      editor.setValue(payload.content);
+      setFileDisplay(payload.file_name, payload.display_path);
+      setDirty(false);
+      latestDispatchedGen = Math.max(latestDispatchedGen, payload.generation);
+    } catch (err) {
+      statusPill.className = "pill err";
+      statusPill.textContent = err instanceof Error ? err.message : String(err);
+    }
+  }
+
+  async function handleOpen(): Promise<void> {
+    if (!isTauriRuntime()) return;
+    try {
+      const payload = await openDocument();
+      if (!payload) return;
+      clearPendingCompile();
+      editor.setValue(payload.content);
+      setFileDisplay(payload.file_name, payload.display_path);
+      setDirty(false);
+      latestDispatchedGen = Math.max(latestDispatchedGen, payload.generation);
+    } catch (err) {
+      statusPill.className = "pill err";
+      statusPill.textContent = err instanceof Error ? err.message : String(err);
+    }
+  }
+
+  async function handleSave(): Promise<void> {
+    if (!isTauriRuntime()) return;
+    try {
+      const saved = await saveDocument(editor.getValue());
+      if (!saved) return;
+      setFileDisplay(saved.file_name, saved.display_path);
+      setDirty(false);
+    } catch (err) {
+      statusPill.className = "pill err";
+      statusPill.textContent = err instanceof Error ? err.message : String(err);
+    }
+  }
+
+  async function handleSaveAs(): Promise<void> {
+    if (!isTauriRuntime()) return;
+    try {
+      const saved = await saveDocumentAs(editor.getValue());
+      if (!saved) return;
+      setFileDisplay(saved.file_name, saved.display_path);
+      setDirty(false);
+    } catch (err) {
+      statusPill.className = "pill err";
+      statusPill.textContent = err instanceof Error ? err.message : String(err);
+    }
+  }
+
+  btnNew.addEventListener("click", () => void handleNew());
+  btnOpen.addEventListener("click", () => void handleOpen());
+  btnSave.addEventListener("click", () => void handleSave());
+  btnSaveAs.addEventListener("click", () => void handleSaveAs());
+
+  window.addEventListener("keydown", (ev) => {
+    if (!(ev.ctrlKey || ev.metaKey)) return;
+    const key = ev.key.toLowerCase();
+    if (key === "n") {
+      ev.preventDefault();
+      void handleNew();
+    } else if (key === "o") {
+      ev.preventDefault();
+      void handleOpen();
+    } else if (key === "s" && ev.shiftKey) {
+      ev.preventDefault();
+      void handleSaveAs();
+    } else if (key === "s") {
+      ev.preventDefault();
+      void handleSave();
+    } else if (key === "=" || key === "+") {
+      ev.preventDefault();
+      applyZoom(zoom + 0.1);
+    } else if (key === "-") {
+      ev.preventDefault();
+      applyZoom(zoom - 0.1);
+    } else if (key === "0") {
+      ev.preventDefault();
+      applyZoom(1);
+    }
+  });
+
+  window.addEventListener("beforeunload", () => {
+    clearPendingCompile();
+    preview.destroy();
+    editor.destroy();
+  });
+
+  if (isTauriRuntime()) {
+    await onCompileFinished((snapshot) => {
+      if (snapshot.generation < latestDispatchedGen) return;
+      statusPill.className = snapshot.ok ? "pill ok" : "pill err";
+      statusPill.textContent = formatCompileBadge(snapshot);
+      editor.setDiagnostics(snapshot.diagnostics, activeEntryPath);
+      renderDiagnostics(snapshot, editor);
+      preview.updateSnapshot(snapshot);
+    });
+    await handleNew();
+  } else {
+    editor.setValue(BROWSER_FALLBACK_DOC);
+    statusPill.className = "pill";
+    statusPill.textContent = "Browser preview (no Tauri IPC)";
   }
 }
 

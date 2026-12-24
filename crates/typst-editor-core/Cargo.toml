@@ -12,8 +12,13 @@ rust-version.workspace = true
 repository.workspace = true
 
 [dependencies]
+comemo = "0.5.1"
 serde = { version = "1.0.230", features = ["derive"] }
 thiserror = "2.0.24"
+typst = "0.15.1"
+typst-kit = { version = "0.15.1", default-features = false, features = ["embedded-fonts", "scan-fonts"] }
+typst-layout = "0.15.1"
+typst-render = "0.15.1"
 
 [lints]
 workspace = true

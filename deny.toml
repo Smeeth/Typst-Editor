@@ -8,6 +8,17 @@ all-features = false
 [advisories]
 version = 2
 yanked = "deny"
+# Temporary narrowly-scoped ignores for latest typst 0.15.1 -> hayagriva 0.10.1 -> citationberg 0.7.0 -> quick-xml 0.38.4.
+# No patched 0.38.x release exists upstream yet (fixed in quick-xml >= 0.41.0).
+# Mitigated in M1 by ResourceLimits::max_file_bytes (16 MiB), bounded pixel/tile caps, .wasm default-deny,
+# panic catch_unwind recovery, and a 15 s compile watchdog (max 2 detached stalled threads before quarantine).
+# True OS-level preemptive abort (for infinite loops, inline-bytes WASM plugins, or pathological quick-xml CSL DoS)
+# requires an isolated worker subprocess (tracked for M2/M3).
+# Remove immediately once typst/hayagriva/citationberg release an update using quick-xml >= 0.41.0.
+ignore = [
+  { id = "RUSTSEC-2026-0194", reason = "Transitive quick-xml 0.38.4 DoS via typst 0.15.1 -> citationberg 0.7.0; no patched release yet; remove on upstream upgrade" },
+  { id = "RUSTSEC-2026-0195", reason = "Transitive quick-xml 0.38.4 DoS via typst 0.15.1 -> citationberg 0.7.0; no patched release yet; remove on upstream upgrade" },
+]
 
 [licenses]
 version = 2

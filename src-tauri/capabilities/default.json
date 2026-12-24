@@ -1,7 +1,11 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Minimal M0 capability scoped solely to the main Satzwerk window.",
+  "description": "Minimal M1 capability scoped solely to the main Satzwerk window with native Open/Save dialogs.",
   "windows": ["main"],
-  "permissions": ["core:default"]
+  "permissions": [
+    "core:default",
+    "dialog:allow-open",
+    "dialog:allow-save"
+  ]
 }
