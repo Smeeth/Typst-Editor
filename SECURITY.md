@@ -6,11 +6,10 @@ See [docs/threat_model.md](./docs/threat_model.md) and [docs/adr/0004-security-p
 
 ## 1. Reporting Vulnerabilities
 
-> **`[ATTACH_REPO_URL_BEFORE_PUBLISH]`** Enable Private Vulnerability Reporting on both Codeberg and GitHub when remotes are attached before the first public release.
+Do **not** open public issues or pull requests for suspected vulnerabilities.
 
-Do **not** open public issues or PRs for suspected vulnerabilities.
-
-- **Private Channel:** **GitHub & Codeberg Private Vulnerability Reporting** (`[ATTACH_REPO_URL_BEFORE_PUBLISH]`)
+- **GitHub Private Vulnerability Reporting:** [Open a private security advisory](https://github.com/Smeeth/Typst-Editor/security/advisories/new) *(requires Private Vulnerability Reporting enabled in Repository Settings → Code security)*.
+- **Codeberg Mirror:** Enable Private Vulnerability Reporting when the Codeberg remote is attached.
 - **Include:** Affected component (`typst-editor-core` / `src-tauri` / `frontend` / CI), minimal reproduction (no live secrets/PII), impact estimate, and optional fix.
 - **Target Response:** Initial acknowledgement within 72 hours; coordinated fix and disclosure based on severity.
 

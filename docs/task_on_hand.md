@@ -2,9 +2,9 @@
 
 > Prune completed noise at every handoff. Keep only active state, open blockers, remaining steps, and next action.
 
-- **Task:** Pre-M0 Foundation Accepted (**Satzwerk** — ready for Milestone M0)
-- **Status:** `Accepted — Baseline Commit Pending`
-- **Branch / Worktree:** `main` (commit baseline, then start M0 in `.worktrees/<wp>`)
+- **Task:** Pre-M0 Foundation Published (**Satzwerk** — ready for Milestone M0)
+- **Status:** `Published on GitHub — CI Fix & README Polish`
+- **Branch / Worktree:** `main` (`https://github.com/Smeeth/Typst-Editor`; start M0 in `.worktrees/<wp>`)
 - **Refs:** `docs/context.md`, `docs/specs.md`, `docs/architecture.md`, `docs/threat_model.md`, `docs/roadmap.md`, `docs/adr/0001`–`0004`
 
 ## Open Checkboxes
@@ -12,10 +12,11 @@
 - [x] Decisions #1–#7 locked (`Satzwerk`, Codeberg primary + GitHub mirror, Vanilla TS + Vite + CodeMirror 6, strict offline-only `@preview` default, small OFL fallback font set, GitHub/Codeberg PVR)
 - [x] ADRs `0001`–`0004` and core specs (`SEC-004`, `SEC-005`, `FR-002`–`005`, `NFR-004`–`005`) promoted to `Accepted`
 - [x] L2 warnings `W-01`–`W-05` resolved in `scripts/verify.*` & `tests/test_scripts.*` (plus cargo PATH auto-discovery)
+- [x] Fixed Linux CI exec bits (`100755`) on `scripts/*.sh`, `scripts/*.py`, and `tests/test_scripts.sh` + polished public `README.md`, `SECURITY.md`, and PR template
+- [ ] Enable **Private Vulnerability Reporting** in GitHub Settings → Code security (and attach Codeberg mirror when ready)
 - [ ] Install remaining local prereqs: `cargo-deny`, `gitleaks` (optional: `PyYAML`, `shellcheck`, `pre-commit`)
 - [ ] Start **M0-WP1** (`.worktrees/m0-rust-workspace`) and **M0-WP2** (`.worktrees/m0-frontend-skeleton`) in parallel
 - [ ] In `M0-WP4`: pin Forgejo runner container with `python3-yaml` + `shellcheck` so Forgejo enforces `--strict` (`W-06`)
-- [ ] Before public release: attach Codeberg/GitHub remotes and enable Private Vulnerability Reporting (`SECURITY.md`)
 
 ## Open Questions & Blockers
 
