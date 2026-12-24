@@ -1,0 +1,52 @@
+# .aiignore
+# Exclude secrets, build outputs, dependencies, caches, and large binaries from AI indexing.
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+# Secrets & credentials
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.secret
+*secrets*.local.*
+id_rsa
+id_ed25519
+
+# Git & isolated worktrees
+.git/
+.worktrees/
+
+# Rust build outputs
+target/
+src-tauri/target/
+
+# JS dependencies & build outputs
+node_modules/
+dist/
+.vite/
+.pnpm-store/
+
+# Tauri generated schemas/installers
+src-tauri/gen/schemas/
+src-tauri/WixTools/
+
+# Generated Typst artifacts & caches
+*.pdf
+.typst-cache/
+packages-cache/
+
+# Large binary installers & native artifacts
+*.msi
+*.dmg
+*.AppImage
+*.deb
+*.rpm
+*.exe
+*.dll
+*.so
+*.dylib

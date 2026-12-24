@@ -1,0 +1,20 @@
+# <type>(<optional-scope>): <imperative summary (<= 72 chars)>
+#
+# Types (Conventional Commits):
+#   feat     - New feature
+#   fix      - Bug fix
+#   security - Security hardening or vulnerability fix
+#   docs     - Documentation, ADRs, specs, logs
+#   refactor - Structural change without behavior change
+#   test     - Test additions or updates
+#   chore    - CI, tooling, config, maintenance
+#
+# Scopes: core | tauri | ui | typst | security | ci | docs
+#
+# Optional body: Why this change was made and key trade-offs/risks.
+#
+# Optional footers:
+#   BREAKING CHANGE: <description>
+#   Refs: docs/specs.md#FR-001, docs/adr/0001-target-architecture-tauri-core.md
+#
+# Enable locally: git config commit.template .gitmessage

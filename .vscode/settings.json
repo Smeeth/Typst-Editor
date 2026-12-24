@@ -1,0 +1,35 @@
+{
+  "files.encoding": "utf8",
+  "files.eol": "\n",
+  "files.insertFinalNewline": true,
+  "files.trimTrailingWhitespace": true,
+  "files.trimFinalNewlines": true,
+  "editor.tabSize": 2,
+  "editor.insertSpaces": true,
+  "editor.detectIndentation": true,
+  "editor.renderWhitespace": "boundary",
+  "[markdown]": {
+    "files.trimTrailingWhitespace": false
+  },
+  "[rust]": {
+    "editor.tabSize": 4
+  },
+  "search.exclude": {
+    "**/.worktrees": true,
+    "**/.git": true,
+    "**/target": true,
+    "**/src-tauri/target": true,
+    "**/node_modules": true,
+    "**/dist": true
+  },
+  "files.watcherExclude": {
+    "**/.worktrees/**": true,
+    "**/.git/objects/**": true,
+    "**/.git/subtree-cache/**": true,
+    "**/target/**": true,
+    "**/src-tauri/target/**": true,
+    "**/node_modules/**": true,
+    "**/dist/**": true
+  },
+  "yaml.validate": true
+}

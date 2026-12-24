@@ -1,0 +1,38 @@
+# .editorconfig
+# Enforce consistent UTF-8 encoding, line endings, and indentation across OSes and editors.
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+indent_style = space
+indent_size = 2
+insert_final_newline = true
+trim_trailing_whitespace = true
+
+[*.md]
+trim_trailing_whitespace = false
+
+[*.{sh,bash,zsh,py}]
+end_of_line = lf
+indent_style = space
+indent_size = 2
+
+[*.py]
+indent_size = 4
+
+[*.{ps1,psm1,psd1,bat,cmd}]
+end_of_line = crlf
+indent_style = space
+indent_size = 2
+
+[*.rs]
+indent_size = 4
+
+[*.{ts,tsx,js,mjs,cjs,css,html,json,yaml,yml,toml,typ}]
+indent_size = 2
+
+[Makefile]
+indent_style = tab

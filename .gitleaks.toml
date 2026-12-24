@@ -1,0 +1,22 @@
+# .gitleaks.toml
+# Gitleaks secret-detection baseline with allowlists for documented non-secret placeholders.
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+title = "Typst Editor (Tauri v2) — Gitleaks Config"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Documented non-secret templates and placeholder tokens"
+paths = [
+  '''^\.env\.example$''',
+  '''^\.gitleaks\.toml$''',
+]
+regexes = [
+  '''CHANGE_ME_[A-Z0-9_]+''',
+  '''EXAMPLE_[A-Z0-9_]+''',
+  '''PLACEHOLDER_[A-Z0-9_]+''',
+  '''DUMMY_[A-Z0-9_]+''',
+  '''GPL-3\.0-or-later''',
+]

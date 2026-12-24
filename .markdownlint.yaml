@@ -1,0 +1,7 @@
+# .markdownlint.yaml
+# Enforce structural Markdown hygiene while preserving NFR-001 hard line ceilings.
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+default: true
+# Disabled so AGENTS.md (<= 70L), SKILL.md (<= 100L), and development_log.md (<= 3L/entry) remain within budget.
+MD013: false

@@ -1,0 +1,64 @@
+# .forgejo/workflows/ci.yaml
+# Codeberg / Forgejo Actions CI delegating verification to scripts/verify.sh plus MIT Gitleaks OCI scan.
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+name: CI Verification Gate
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  secret-scan:
+    name: Secret Scan (Gitleaks)
+    # Use codeberg-small on Codeberg hosted runners, or 'docker' + pinned image on self-hosted Forgejo runners.
+    runs-on: codeberg-small
+    steps:
+      - name: Checkout repository
+        uses: https://code.forgejo.org/actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Run Gitleaks (MIT pinned OCI image)
+        uses: docker://ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
+        env:
+          GIT_CONFIG_COUNT: "1"
+          GIT_CONFIG_KEY_0: safe.directory
+          GIT_CONFIG_VALUE_0: "*"
+        with:
+          args: git --config=.gitleaks.toml --redact --verbose
+
+  verify:
+    name: Verify Gate (scripts/verify.sh)
+    runs-on: codeberg-small
+    # For self-hosted Docker runners, pin an explicit image digest (never :latest):
+    # container:
+    #   image: docker.io/library/ubuntu:24.04@sha256:<64-char-digest> [PIN_REQUIRED]
+    needs: [secret-scan]
+    steps:
+      - name: Checkout repository
+        uses: https://code.forgejo.org/actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # --- Planned M0 Toolchain Setup (pin immutable SHA/digest in M0) ---
+      # - Rust toolchain [PIN_REQUIRED], cargo-deny [PIN_REQUIRED], Node.js [PIN_REQUIRED], pnpm [PIN_REQUIRED]
+      # - Linux WebKitGTK system libs [PIN_REQUIRED] for Tauri v2 desktop builds (M1+/M3)
+
+      - name: Run Layer-1 verification script
+        # Pass --strict when python3-yaml and shellcheck are preinstalled on the runner.
+        run: bash ./scripts/verify.sh --gitleaks-external
+
+      - name: Run script and hook self-tests
+        run: bash ./tests/test_scripts.sh

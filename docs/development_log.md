@@ -1,0 +1,21 @@
+# Development Log (`docs/development_log.md`)
+
+> **STRICT APPEND-ONLY RULE:**
+> Never rewrite, shorten, reorder, or delete existing entries.
+> Corrections or reversals must be appended as a new dated entry at EOF (`<= 3` lines per entry).
+
+## Entry Format
+
+```markdown
+- **YYYY-MM-DD — `<title>`:** <what changed & why>.
+  **Verify:** <L1/L2 commands & verdict>. **Refs:** <paths/ADR/PRP>.
+```
+
+---
+
+## Project Initialization
+
+- **2026-12-24 — Pre-M0 template adaptation & full project conception:** Adapted `D:\Quelltext\coding-template` to a Tauri v2 Typst Editor (`GPL-3.0-or-later`), normalized canonical FSF `LICENSE` SHA-256, fixed WindowsApps `python3.exe` stub + Python `< 3.10` annotations, extended `scripts/verify.*` & `tests/` with `//` SPDX + Tauri CSP/capability guards, and authored `docs/context.md`, `specs.md`, `architecture.md`, `threat_model.md`, `roadmap.md`, and ADRs `0001`–`0004` (zero production code).
+  **Verify:** L1 `verify.ps1 -GitleaksExternal` exit `0` (`always_on=3,920 B`, `metadata=2,938 B`, `AGENTS.md=27 L`) & `test_scripts.ps1` `44/44`; L2 `PASS` (`0` Blockers; `W-03` fixed, `W-01`/`W-02`/`W-04`–`W-06` tracked for M0). **Refs:** `AGENTS.md`, `docs/architecture.md`, `docs/threat_model.md`, `docs/roadmap.md`, `docs/adr/0001`–`0004`.
+- **2026-12-24 — Accepted Pre-M0 baseline (Satzwerk) & L2 warning hardening:** Locked all 7 decisions, promoted ADRs `0001`–`0004` and specs to `Accepted`, hardened `scripts/verify.*` & `tests/` (`W-01`–`W-05`, override `csp: null`, cross-OS `.cargo/bin` PATH), and committed baseline.
+  **Verify:** L1 `verify.ps1 -GitleaksExternal` exit `0` & `test_scripts.ps1` `51/51`; L2 re-audit `PASS` (`0` Blockers). **Refs:** `docs/adr/0001`–`0004`, `docs/specs.md`, `scripts/verify.*`, `tests/test_scripts.*`.

@@ -1,0 +1,71 @@
+# .github/workflows/ci.yaml
+# GitHub Actions CI delegating verification to scripts/verify.sh plus MIT Gitleaks OCI scan.
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+name: CI Verification Gate
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  secret-scan:
+    name: Secret Scan (Gitleaks)
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Run Gitleaks (MIT pinned OCI image)
+        uses: docker://ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
+        env:
+          GIT_CONFIG_COUNT: "1"
+          GIT_CONFIG_KEY_0: safe.directory
+          GIT_CONFIG_VALUE_0: "*"
+        with:
+          args: git --config=.gitleaks.toml --redact --verbose
+
+  verify:
+    name: Verify Gate (scripts/verify.sh)
+    runs-on: ubuntu-24.04
+    needs: [secret-scan]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # --- Planned M0 Toolchain & Build-Matrix Jobs (uncomment & SHA-pin in M0) ---
+      # - name: Setup Rust toolchain [PIN_REQUIRED]
+      #   uses: dtolnay/rust-toolchain@<40-char-sha> # [PIN_REQUIRED]
+      #   with:
+      #     toolchain: "<rust-version> [PIN_REQUIRED]"
+      #     components: rustfmt, clippy
+      # - name: Install cargo-deny [PIN_REQUIRED]
+      #   uses: EmbarkStudios/cargo-deny-action@<40-char-sha> # [PIN_REQUIRED]
+      # - name: Setup pnpm [PIN_REQUIRED] & Node.js [PIN_REQUIRED]
+      #   uses: pnpm/action-setup@<40-char-sha> # [PIN_REQUIRED]
+      # - name: Planned gates: cargo fmt --check, cargo clippy -D warnings, cargo test,
+      #         cargo deny check, pnpm --frozen-lockfile install --ignore-scripts,
+      #         frontend typecheck/lint/license-check, Tauri capability/CSP review.
+      # - name: Planned M3 Desktop build matrix: windows-latest [PIN_REQUIRED],
+      #         macos-latest [PIN_REQUIRED], ubuntu-24.04 (WebKitGTK deps [PIN_REQUIRED]).
+
+      - name: Run Layer-1 verification script
+        run: bash ./scripts/verify.sh --strict --gitleaks-external
+
+      - name: Run script and hook self-tests
+        run: bash ./tests/test_scripts.sh

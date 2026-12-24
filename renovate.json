@@ -1,0 +1,23 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "config:best-practices"
+  ],
+  "pre-commit": {
+    "enabled": true
+  },
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Update SHA-pinned full-URL Forgejo Actions references",
+      "managerFilePatterns": [
+        "/(^|/)\\.forgejo/workflows/.+\\.ya?ml$/"
+      ],
+      "matchStrings": [
+        "uses:\\s+https://(?<registryUrl>[^/]+)/(?<depName>[^@\\s]+)@(?<currentDigest>[a-f0-9]{40})\\s+#\\s+(?<currentValue>\\S+)"
+      ],
+      "datasourceTemplate": "git-tags",
+      "packageNameTemplate": "https://{{{registryUrl}}}/{{{depName}}}.git"
+    }
+  ]
+}

@@ -1,0 +1,40 @@
+# .pre-commit-config.yaml
+# Pre-commit hygiene, syntax validation, and SHA-pinned Gitleaks scanning.
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+default_install_hook_types: [pre-commit, commit-msg]
+fail_fast: false
+
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: cef0300fd0fc4d2a87a85fa2093c6b283ea36f4b # v5.0.0
+    hooks:
+      - id: trailing-whitespace
+        args: [--markdown-linebreak-ext=md]
+      - id: end-of-file-fixer
+      - id: mixed-line-ending
+        args: [--fix=lf]
+        exclude: \.(ps1|psm1|psd1|bat|cmd)$
+      - id: check-yaml
+      - id: check-json
+      - id: check-toml
+      - id: check-merge-conflict
+      - id: check-case-conflict
+      - id: check-added-large-files
+        args: [--maxkb=500]
+      - id: detect-private-key
+
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: 83d9cd684c87d95d656c1458ef04895a7f1cbd8e # v8.30.1
+    hooks:
+      - id: gitleaks
+        args: ["--config=.gitleaks.toml"]
+
+  # --- Optional local Layer-1 hook (enable in M0 once toolchain is installed) ---
+  # - repo: local
+  #   hooks:
+  #     - id: project-verify
+  #       name: Run scripts/verify.sh
+  #       entry: bash ./scripts/verify.sh
+  #       language: system
+  #       pass_filenames: false
