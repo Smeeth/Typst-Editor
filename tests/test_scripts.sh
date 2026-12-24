@@ -79,6 +79,7 @@ assert_guard_decision() {
 FIXTURE="$TMP_DIR/repo"
 mkdir -p "$FIXTURE/scripts" "$FIXTURE/.agents"
 cp "$REPO_ROOT/scripts/verify.sh" "$REPO_ROOT/scripts/worktree.sh" "$REPO_ROOT/scripts/agent-guard.py" "$REPO_ROOT/scripts/check-ci.py" "$FIXTURE/scripts/"
+chmod +x "$FIXTURE/scripts/"*.sh "$FIXTURE/scripts/"*.py
 cp "$REPO_ROOT/LICENSE" "$REPO_ROOT/.gitleaks.toml" "$REPO_ROOT/.env.example" "$FIXTURE/"
 cp "$REPO_ROOT/.agents/hooks.json" "$FIXTURE/.agents/"
 
@@ -211,7 +212,7 @@ EOF
 printf '{"app":{"security":{"csp":null}}}\n' > "$FIXTURE/src-tauri/tauri.conf.json"
 assert_fail "verify.sh fails when Tauri CSP is null" "$FIXTURE/scripts/verify.sh" --gitleaks-external
 printf '{"app":{"security":{"csp":"img-src '\''self'\''"}}}\n' > "$FIXTURE/src-tauri/tauri.conf.json"
-assert_fail "verify.sh fails when Tauri CSP omits default-src '\''self'\''" "$FIXTURE/scripts/verify.sh" --gitleaks-external
+assert_fail "verify.sh fails when Tauri CSP omits default-src 'self'" "$FIXTURE/scripts/verify.sh" --gitleaks-external
 printf '{"app":{"security":{"csp":"default-src '\''self'\''; img-src https://evil.example"}}}\n' > "$FIXTURE/src-tauri/tauri.conf.json"
 assert_fail "verify.sh fails when Tauri CSP allows external origin" "$FIXTURE/scripts/verify.sh" --gitleaks-external
 printf '{"app":{"security":{"csp":"default-src '\''self'\''; script-src '\''self'\'' '\''unsafe-inline'\''"}}}\n' > "$FIXTURE/src-tauri/tauri.conf.json"
