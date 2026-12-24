@@ -1,0 +1,25 @@
+{
+  "name": "satzwerk-frontend",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "license": "GPL-3.0-or-later",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "typecheck": "tsc --noEmit",
+    "lint": "biome check src scripts vite.config.ts",
+    "test": "node --test src/ipc.test.ts",
+    "check:licenses": "node scripts/check-licenses.mjs",
+    "tauri": "node scripts/run-tauri.mjs"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "2.13.0"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.12",
+    "@tauri-apps/cli": "2.13.1",
+    "typescript": "7.1.2",
+    "vite": "8.4.6"
+  }
+}
